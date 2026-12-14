@@ -5,7 +5,7 @@ questions **only from retrieved documents**, with source citations, an
 "I don't know" refusal fallback, structured request logging, and a
 30-question evaluation harness.
 
-**Live demo:** _link added after deploy_
+**Live demo:** https://support-rag-agent-l7t1.onrender.com
 **Code:** https://github.com/casseywb-dotcom/support-rag-agent
 **Stack:** Python · FastAPI · Chroma (vector search) · fastembed/ONNX
 (all-MiniLM-L6-v2 local embeddings) · Groq LLM API (free tier) ·
