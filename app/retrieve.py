@@ -4,11 +4,12 @@ The question must be embedded with the SAME model used for the documents
 (all-MiniLM-L6-v2), otherwise the vectors live in different spaces and
 similarity scores are meaningless.
 """
+import math
 import os
 
 import chromadb
 from dotenv import load_dotenv
-from sentence_transformers import SentenceTransformer
+from fastembed import TextEmbedding
 
 load_dotenv()
 
@@ -20,11 +21,18 @@ def _get_model_and_collection():
     """Load the embedding model and Chroma collection once, then reuse."""
     global _model, _collection
     if _model is None:
-        _model = SentenceTransformer(os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"))
+        _model = TextEmbedding(
+            os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+        )
     if _collection is None:
         client = chromadb.PersistentClient(path=os.getenv("CHROMA_PATH", "./chroma_db"))
         _collection = client.get_collection("support_docs")
     return _model, _collection
+
+
+def _normalize(vector: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vector)) or 1.0
+    return [v / norm for v in vector]
 
 
 def retrieve(question: str, top_k: int = 4) -> list[dict]:
@@ -35,7 +43,7 @@ def retrieve(question: str, top_k: int = 4) -> list[dict]:
     distance = 2 - 2*cosine, so cosine = 1 - distance/2.
     """
     model, collection = _get_model_and_collection()
-    query_embedding = model.encode([question], normalize_embeddings=True).tolist()
+    query_embedding = [_normalize(next(iter(model.embed([question]))).tolist())]
     results = collection.query(
         query_embeddings=query_embedding,
         n_results=top_k,

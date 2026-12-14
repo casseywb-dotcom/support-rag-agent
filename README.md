@@ -6,10 +6,15 @@ questions **only from retrieved documents**, with source citations, an
 30-question evaluation harness.
 
 **Live demo:** _link added after deploy_
-**Stack:** Python · FastAPI · Chroma (vector search) · sentence-transformers
-(local embeddings) · Groq LLM API (free tier) · GitHub Actions CI
+**Code:** https://github.com/casseywb-dotcom/support-rag-agent
+**Stack:** Python · FastAPI · Chroma (vector search) · fastembed/ONNX
+(all-MiniLM-L6-v2 local embeddings) · Groq LLM API (free tier) ·
+GitHub Actions CI
 **Total running cost:** $0 — embeddings run locally and the LLM uses
-Groq's free tier via its OpenAI-compatible endpoint.
+Groq's free tier via its OpenAI-compatible endpoint. The embedding
+runtime is fastembed (ONNX) rather than PyTorch/sentence-transformers:
+same model, a fraction of the memory, which is what lets this run on a
+512 MB free-tier instance.
 
 ## How it works
 
@@ -45,7 +50,7 @@ support questions that are not covered by the documents.
 |---|---|
 | Retrieval hit rate (correct source returned) | **24/24 = 100%** |
 | Refusal correctness | **30/30 = 100%** |
-| Avg latency | 3.52s (includes free-tier rate-limit waits) |
+| Avg latency | 3.87s (includes free-tier rate-limit waits) |
 
 The first eval run scored 92% / 93%: two answerable questions were
 falsely refused because their top similarity scores (0.32, 0.34) sat
@@ -72,6 +77,11 @@ benchmark.
   if the passages don't contain the answer. Temperature 0.
 - **Observability:** every `/ask` request logs one JSON line (question
   with emails/phone numbers redacted, sources, refused flag, latency).
+- **Self-building index:** `chroma_db/` is gitignored, so on a host with
+  an ephemeral filesystem a fresh deploy starts with no vector index.
+  The app checks on startup and rebuilds the index from
+  `data/sample_docs/` if it is missing or empty; locally, after
+  `python -m app.ingest`, startup is a no-op.
 
 ## Run it locally
 

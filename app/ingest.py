@@ -1,15 +1,18 @@
 """Ingest support documents into the vector store.
 
 Reads every .md file in data/sample_docs/, splits it into overlapping
-chunks, embeds the chunks locally with sentence-transformers, and stores
-them in Chroma with their source filename for citations.
+chunks, embeds the chunks locally with all-MiniLM-L6-v2 via fastembed
+(ONNX runtime — same model, a fraction of the memory of PyTorch, which
+is what lets this run on a 512 MB free-tier instance), and stores them
+in Chroma with their source filename for citations.
 """
+import math
 import os
 from pathlib import Path
 
 import chromadb
 from dotenv import load_dotenv
-from sentence_transformers import SentenceTransformer
+from fastembed import TextEmbedding
 
 load_dotenv()
 
@@ -48,7 +51,7 @@ def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]
 def embed_and_store(documents: list[dict]) -> int:
     """Chunk every document, embed chunks, store in Chroma with source
     metadata. Return the total number of chunks stored."""
-    model = SentenceTransformer(os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"))
+    model = TextEmbedding(os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"))
     client = chromadb.PersistentClient(path=os.getenv("CHROMA_PATH", "./chroma_db"))
     try:
         client.delete_collection("support_docs")
@@ -63,7 +66,11 @@ def embed_and_store(documents: list[dict]) -> int:
             texts.append(chunk)
             metadatas.append({"source": doc["source"]})
 
-    embeddings = model.encode(texts, normalize_embeddings=True).tolist()
+    embeddings = []
+    for e in model.embed(texts):
+        v = e.tolist()
+        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        embeddings.append([x / norm for x in v])
     collection.add(ids=ids, documents=texts, embeddings=embeddings, metadatas=metadatas)
     return len(texts)
 

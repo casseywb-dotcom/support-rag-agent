@@ -2,19 +2,51 @@
 
 Every /ask request is logged as one JSON line (question with PII
 redacted, sources, refused flag, latency) for observability.
+
+On startup the vector index is built if it is missing or empty.
+That matters on hosts with an ephemeral filesystem (e.g. Render's
+free tier): chroma_db/ is gitignored, so a fresh deploy has no
+index until something creates it. Locally, where ingest has already
+run, startup is a no-op.
 """
 import json
+import os
 import re
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
+import chromadb
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from app.answer import answer_question
 
-app = FastAPI(title="Support Knowledge RAG Agent")
+
+def ensure_index() -> None:
+    """Build the Chroma index from data/sample_docs/ if it is absent."""
+    try:
+        client = chromadb.PersistentClient(
+            path=os.getenv("CHROMA_PATH", "./chroma_db")
+        )
+        if client.get_collection("support_docs").count() > 0:
+            return
+    except Exception:
+        pass  # No collection yet — build it below.
+    from app.ingest import embed_and_store, load_documents
+
+    stored = embed_and_store(load_documents())
+    print(f"Startup ingest: stored {stored} chunks")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    ensure_index()
+    yield
+
+
+app = FastAPI(title="Support Knowledge RAG Agent", lifespan=lifespan)
 LOG_PATH = Path(__file__).parent.parent / "logs.jsonl"
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
